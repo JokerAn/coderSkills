@@ -20,6 +20,35 @@
 - 稳定 key 表示业务身份。静态、不会增删重排的列表使用 index 不自动构成 bug；可编辑、排序或过滤列表则需要验证身份复用。
 - 不默认添加 `useMemo` / `useCallback`。先确认计算成本或引用变化确实导致问题，再检查优化是否保留正确语义。
 
+## 变量追踪与跨组件通道
+
+要改某个状态前，先把它的读写点找全：每个写入者知道触发条件，每个消费点确认读的是同一对象、同一实例。在所属文件内一次 `rg -n` 拿全命中，再按命中读片段。
+
+**同一个变量，除了名字本身还要搜：**
+
+| 范式 | 容易漏的读写形式 |
+| --- | --- |
+| Vue 2 Options | `this.x`、模板里的 `x`、字符串键（`watch: { 'form.x' }`、`$set(obj, 'x')`、`mapState(['x'])`）、`.sync` / `update:x`、mixins / extends 中的同名定义 |
+| Vue 3 组合式 | `x.value`、模板中自动解包的 `x`、`toRefs` / `storeToRefs` 解构出的别名、`defineModel`、`defineExpose`、composable 返回值的重命名 |
+| React Hooks | setter（`setX`）才是写入者、reducer 里对应的 action、`xRef.current`、自定义 hook 返回值的解构重命名、Context value |
+| 通用 | 原地修改（`push` / `splice` / `sort` / `reverse` / `Object.assign(target, …)` / 属性赋值）；别名（`const list = this.rows` 与原数组同一引用）；副本（`{ ...form }` 改了不会回写原对象） |
+
+**跨组件找另一端：** 名字常在边界改变，按通道搜对端，不按原名硬搜。
+
+| 通道 | 搜什么 |
+| --- | --- |
+| props | 父模板的 `:propName` 与 kebab-case `:prop-name`、JSX `propName=`；子组件里的 prop 名可能和父级变量名完全不同 |
+| 事件 / 回调 | `$emit('evt')` ↔ `@evt` / `v-on:evt`；React 的 `onXxx` prop ↔ 子组件内的调用处 |
+| v-model | Vue 2：`value` + `input`（或组件 `model` 选项）、`.sync` → `update:x`；Vue 3：`modelValue` + `update:modelValue`，`v-model:x` → `x` + `update:x` |
+| provide / inject、Context | 注入 key（字符串或 Symbol）、Provider 的 value |
+| store | 模块命名空间 + state / getter / mutation / action 名；`mapXxx`、`useStore`、`storeToRefs`、`useSelector` |
+| 父调子方法 | `$refs.x.method()`、`ref.current.method()` ↔ `defineExpose` / `useImperativeHandle` |
+| 事件总线、全局 | 事件名字符串（`$on` / `emit` / mitt）、`window.x`、storage key |
+| 路由 | query / params 名、`$route.query.x`、`useSearchParams` |
+| 作用域插槽 | `v-slot="{ row }"`、`#default="scope"` 暴露的字段 |
+
+没有 import 却能用的标识符，查自动导入配置与声明文件（如 `auto-imports.d.ts`、`components.d.ts`）、全局注册（`Vue.component`、`app.component`、`Vue.prototype.$x`）或框架约定目录。
+
 ## 多组件、多写入与时间边界
 
 只有任务确实跨组件，或同一状态存在多条写入路径时，才读取本节。先锁定最终消费状态及实例，再按顺序核对：
@@ -29,6 +58,8 @@
 ```
 
 - `v-model` 展开 prop、草稿、更新事件和父级回写；检查 reset、watch、store 或延迟 emit 是否能在仍挂载时覆盖新值。
+- 回显、reset 等程序赋值同样会触发 watch / effect，而它们在本轮同步赋值之后才执行，可能覆盖刚回显的值。只属于用户操作的联动挂到交互事件上（组件库的 change 是否只在用户操作时触发，以实际版本为准），不靠跳过标志或延迟再赋值。
+- 靠“值变化”感知 reset 的逻辑（watch prop、effect 依赖）遇到同值赋值不会触发，例如父级已为空时再次 reset，子组件收不到任何通知。要感知每一次 reset，需父级给出显式信号（递增的 reset 计数 prop、子组件暴露的取消方法）；这会扩展组件契约，未获授权时作为剩余事项说明。
 - 缓存恢复和网络刷新都是写入者；核对 key 的身份维度和失效后的回填，确认请求序号覆盖了哪些分支。
 - timer、debounce、订阅和回调要看捕获值、执行时读取、取消/清理及停用或重置边界；卸载清理不等于这些边界都失效。
 - `data`、`error`、`loading` 共享请求身份时共用判断；独立资源按 key 隔离，不用全局“最后一次”覆盖合法结果。
@@ -37,11 +68,11 @@
 
 ## 异步结果与状态归属
 
-改动涉及请求结果提交或 loading/error 归属时，再做下面的核对；只分析已有代码不需要都走一遍。
+本节只在两种情况下使用：本次任务就是修“旧结果覆盖新结果 / 串数据”，或需求明确要求“最后一次获胜”。普通请求改动（加字段、改参数、改提示）只需保证该次请求的成功、失败和 `finally` 一致；多个请求之间的先后，先按主流程“用结构消除时序”处理，不加序号。
 
 先复现可导致错误的顺序：请求 A → 请求 B → B 完成 → A 完成。查看数据层是否已有去重、取消、序号或 key 隔离。
 
-若预期”最后一次查询拥有页面状态”，需要同时约束结果、错误与 loading：
+若预期“最后一次查询拥有页面状态”，需要同时约束结果、错误与 loading：
 
 ```text
 发起请求时确定身份
@@ -65,7 +96,7 @@
 - **闭包捕获**：回调捕获的是定义时的变量，不是调用时的当前值。循环中注册的监听、`setTimeout`、`forEach` 里的异步回调、事件处理器持有旧 props，都属于这一类。修法通常是显式传参或用最新值的 ref，而不是加更多判断。
 - **`this` 绑定**：对象方法被解构或作为回调传入后丢失 `this`；Vue Options API 中混用箭头函数与普通函数会改变 `this`。先确认调用形态，再决定是否用 `bind`、箭头函数或显式传参。
 - **模块级可变状态**：模块顶层声明的数组、对象、计数器在多个组件实例间共享，会随路由切换、重复挂载保留。判断“是每个实例各一份，还是全应用一份”，再决定状态放在组件、store 还是模块作用域。
-- **微任务与执行顺序**：`await` 之后已不在同步块内；连续的 `Promise.then` 顺序由注册顺序决定，与请求返回顺序无关。需要按返回顺序处理时，要显式等待（`await Promise.all`、串行 `for await`），而不是假设 `then` 链会排队。
+- **微任务与执行顺序**：`await` 之后已不在同步块内；各自独立的 Promise，其 `then` 回调按完成先后执行，不按注册顺序。需要按发起顺序处理结果时，用 `await Promise.all`（结果顺序与传入顺序一致）或依次 `await`，而不是假设 `then` 会排队。
 - **同名遮蔽**：内层 `const` 与外层参数同名时，改动内层不影响外层。搜索替换前确认命中的是不是同一个绑定。
 - **变量提升与暂时性死区**：`var`、`function` 与 `let`/`const` 的可见范围不同；在声明前引用 `let` 会抛错而不是得到 `undefined`。
 
@@ -73,13 +104,17 @@
 
 ## 空值与契约
 
-| 输入 | `x || fallback` | `x ?? fallback` |
+下表比较 `x || fallback`（逻辑或）与 `x ?? fallback`（空值合并）：
+
+| 输入 | 逻辑或 | 空值合并 |
 | --- | --- | --- |
 | `0`、`false`、`''` | fallback | 原值 |
 | `null`、`undefined` | fallback | fallback |
 | `[]`、`{}` | 原值 | 原值 |
 
 修改兜底表达式前确认业务如何定义“无值”。金额零、关闭开关和空搜索词可能都是有效输入；空数组虽 truthy，却可能是业务空态。
+
+契约保证存在的字段直接访问；`?.` 和空值兜底只放在确实可能为空的边界（初值为 null、可选 props、接口声明可空），不逐层堆叠，也不拿它掩盖本不该出现的空数据。
 
 不要用 `as SomeType` 代替解析未知接口响应，不要以静默默认值隐藏协议变化。边界输入的处理方式要与调用方和用户期望一致。
 

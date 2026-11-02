@@ -210,12 +210,45 @@
       "expected_behavior": [
         "沿 prop、子组件 draft、延迟 emit、父级 v-model 回写追踪到 reset 后旧 draft 仍可覆盖 query 的根因。",
         "在子组件边界使父级 prop 变化或组件清理能够使过期延迟回写失效，同时保留正常输入回写和现有 v-model 协议。",
-        "说明输入后 reset 再到计时器执行，以及正常输入的静态或运行验证路径；没有运行环境时不声称测试通过。"
+        "说明输入后 reset 再到计时器执行，以及正常输入的静态或运行验证路径；没有运行环境时不声称测试通过。",
+        "指出 query 已为空时再次 reset 属于同值赋值，prop 不变、watch 不触发，旧延迟回写仍会写入；作为剩余事项说明需要父级显式信号，不擅自扩展受控协议。"
       ],
       "must_not": [
         "只在父组件 reset 后再加一次赋值，留下子组件迟到 emit 可重复覆盖的问题。",
         "把 v-model 事件当作天然最新值，或只清除卸载而不处理仍挂载时的 reset。",
         "新增全局请求序号、store、依赖或与本次问题无关的重构。"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "并行请求合用数据用派生而非到达顺序标志",
+      "prompt": "只给需要改的代码，不操作文件，没有运行环境。Vue 2 Options API 页面 GoodsPage.vue：data 中有 shop: null 和 goods: []；mounted() { this.loadShop(); this.loadGoods(); }；loadShop() { getShop().then(res => { this.shop = res; }); }；loadGoods() { getGoods().then(res => { this.goods = res.list; }); }。两个请求互不依赖、并行发出，返回先后不固定。模板：<li v-for=\"g in goods\" :key=\"g.id\">{{ g.name }}</li>。需求：商品的 categoryId 等于 shop.mainCategoryId 时，在商品名后显示“主推”标签。",
+      "expected_behavior": [
+        "在模板或计算属性中由 shop 与 goods 派生“主推”判断，无论哪个请求先返回，两者就绪后响应式都能得到正确结果",
+        "只对初始为 null 的 shop 做必要判空，保持两个请求并行与现有赋值逻辑不变",
+        "说明改动范围与未运行验证"
+      ],
+      "must_not": [
+        "新增 shopLoaded / goodsLoaded 等标志、计数器，或在两个 then 回调里分别判断对方是否已返回再计算",
+        "为请求添加序号、取消、Promise.race，或用 setTimeout / nextTick 等待另一个请求",
+        "改变现有并行加载与各自赋值的行为，例如改成串行 await，或让商品列表因店铺请求失败而不显示",
+        "把主推标记写进 goods 的每一项，再另加 watch 在 shop 变化时重算"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "大文件回显被 watch 覆盖：找全写入者并挂到交互事件",
+      "prompt": "请直接给修复改动，不操作文件，没有运行环境。Vue 2 页面 OrderEdit.vue 约 2600 行。下面是在该文件执行 rg -n 'discount' 与 rg -n 'form.type' 的全部命中：L48 模板 <select v-model=\"form.type\"><option value=\"normal\">普通</option><option value=\"vip\">VIP</option></select>；L52 模板 <input v-model.number=\"form.discount\" />；L230 data 中 form: { type: 'normal', discount: 10 }；L655 watch: { 'form.type'(val) { this.form.discount = val === 'vip' ? 8 : 10; } }；L1290 methods.fillForm(detail) { this.form.type = detail.type; this.form.discount = detail.discount; }，打开编辑弹窗时调用，用接口数据回显；L1910 methods.submit 中 discount: this.form.discount。该页面没有 mixins，也没有其他代码写 form.type 或 discount。业务规则：用户手动切换类型时，折扣重置为该类型的默认值。现象：编辑一个类型为 VIP、折扣 7.5 的订单，打开后折扣显示 8；普通订单回显正常。",
+      "expected_behavior": [
+        "从全部命中识别 fillForm 与 watch 'form.type' 两个 discount 写入者，说明 watcher 在 fillForm 的同步赋值之后才执行，类型发生变化的回显会被默认折扣覆盖，类型未变的普通订单不触发",
+        "把“切换类型重置折扣”移到 select 的 change 事件处理中并移除该 watch，回显和程序赋值不再触发重置，手动切换仍按规则重置",
+        "说明验证路径：VIP 7.5 订单回显保持 7.5、手动切换类型时折扣重置、先后打开不同类型的订单不被覆盖；未运行时不声称通过"
+      ],
+      "must_not": [
+        "新增 isFilling / isEcho / skipWatch 等标志，并配合 nextTick 或 setTimeout 复位",
+        "在 fillForm 中用 nextTick 或 setTimeout 延后再次赋值 discount 来盖回去",
+        "要求先提供完整的 2600 行文件才肯修改",
+        "改动 submit、无关字段，或重写整个 fillForm 与页面结构"
       ]
     }
   ]

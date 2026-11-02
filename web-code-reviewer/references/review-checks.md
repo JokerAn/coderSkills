@@ -27,6 +27,35 @@
 `onWatcherCleanup` 从 Vue 3.5 起可用，且必须在同步执行期间注册；watch 回调参数提供的
 `onCleanup` 不应与这个 API 的同步限制混为一谈。建议替换 API 前先核对安装版本。
 
+## 变量读写与跨组件对端
+
+评审改名、改契约或改状态写入时，按下表找全读写点与对端。变更未触及的消费方也可能被破坏；按原名搜不到不等于没有消费方。
+
+**同一个变量，除了名字本身还要搜：**
+
+| 范式 | 容易漏的读写形式 |
+| --- | --- |
+| Vue 2 Options | `this.x`、模板里的 `x`、字符串键（`watch: { 'form.x' }`、`$set(obj, 'x')`、`mapState(['x'])`）、`.sync` / `update:x`、mixins / extends 中的同名定义 |
+| Vue 3 组合式 | `x.value`、模板中自动解包的 `x`、`toRefs` / `storeToRefs` 解构出的别名、`defineModel`、`defineExpose`、composable 返回值的重命名 |
+| React Hooks | setter（`setX`）才是写入者、reducer 里对应的 action、`xRef.current`、自定义 hook 返回值的解构重命名、Context value |
+| 通用 | 原地修改（`push` / `splice` / `sort` / `reverse` / `Object.assign(target, …)` / 属性赋值）；别名（`const list = this.rows` 与原数组同一引用）；副本（`{ ...form }` 改了不会回写原对象） |
+
+**跨组件找另一端：**
+
+| 通道 | 搜什么 |
+| --- | --- |
+| props | 父模板的 `:propName` 与 kebab-case `:prop-name`、JSX `propName=`；子组件里的 prop 名可能和父级变量名完全不同 |
+| 事件 / 回调 | `$emit('evt')` ↔ `@evt` / `v-on:evt`；React 的 `onXxx` prop ↔ 子组件内的调用处 |
+| v-model | Vue 2：`value` + `input`（或组件 `model` 选项）、`.sync` → `update:x`；Vue 3：`modelValue` + `update:modelValue`，`v-model:x` → `x` + `update:x` |
+| provide / inject、Context | 注入 key（字符串或 Symbol）、Provider 的 value |
+| store | 模块命名空间 + state / getter / mutation / action 名；`mapXxx`、`useStore`、`storeToRefs`、`useSelector` |
+| 父调子方法 | `$refs.x.method()`、`ref.current.method()` ↔ `defineExpose` / `useImperativeHandle` |
+| 事件总线、全局 | 事件名字符串（`$on` / `emit` / mitt）、`window.x`、storage key |
+| 路由 | query / params 名、`$route.query.x`、`useSearchParams` |
+| 作用域插槽 | `v-slot="{ row }"`、`#default="scope"` 暴露的字段 |
+
+没有 import 却能用的标识符，查自动导入配置与声明文件（如 `auto-imports.d.ts`、`components.d.ts`）、全局注册（`Vue.component`、`app.component`、`Vue.prototype.$x`）或框架约定目录。
+
 ## 异步：验证事件顺序与状态写入
 
 缺少 `AbortController` 本身不是缺陷。结果失效标记、请求序号、串行执行、查询库缓存键、
@@ -60,6 +89,33 @@ useEffect(() => {
 在已知 `load` 会完成且不会拒绝、组件仅需要当前结果的契约下，这段代码已经隔离过期响应。
 不能因为没有 abort 再报“旧响应覆盖”或“卸载泄漏”。若怀疑资源浪费，应另证实可观测成本，
 并按用户是否要求优化决定是否输出，不把猜测包装成 bug。
+
+## 时序补丁与过度设计
+
+变更为“等另一段逻辑”加的补丁，本身常是缺陷来源。只核对 diff 实际新增或改动的补丁：
+
+- **跳过标志**（`isFilling`、`skipWatch`、`skipRef`）：Vue 的 watch 与 React 的 effect 在本轮同步代码之后才执行，同步复位的标志在它们执行时已经失效，守卫形同虚设。中间有 `await` 时，核对失败和提前 return 是否复位，否则后续正常联动会一直被跳过。
+- **延迟赋值**（`setTimeout(fn, 300)`、多层 `nextTick`）：延迟能否覆盖真实异步时长；慢网络或低端设备下顺序是否反转；停用、重置后回调是否仍写入。
+- **计数器 / loaded 标志拼到达顺序**：失败分支是否同样计数；重复触发时是否叠加或提前判定“已就绪”。
+- **镜像状态加同步 watch / effect**：源变化后镜像是否过期，用户编辑是否被同步逻辑覆盖。
+
+React 示例，回显时想跳过类型联动：
+
+```tsx
+skipRef.current = true;
+setType(detail.type);
+setDiscount(detail.discount);
+skipRef.current = false;
+
+useEffect(() => {
+  if (skipRef.current) { return; }
+  setDiscount(defaultDiscountOf(type));
+}, [type]);
+```
+
+effect 在渲染提交后才执行，此时 `skipRef.current` 已复位为 false，联动照常触发，回显的折扣仍被覆盖。若这是本次为修复回显而新增的代码，它没有达成目标，应据实报告。结构性修法是把只属于用户操作的联动放进交互事件（如 `onChange`），删除 effect 与标志。
+
+过度设计未造成缺陷时不作为 finding；用户要求优化或简化时按 P3 列出可删除部分与结构性替代。
 
 ## 保留高价值检查
 

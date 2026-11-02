@@ -24,11 +24,41 @@ const title = response.title ?? cache.title ?? '未命名';
 要说某次来自缓存，需要知道当时两个字段的值；要说页面显示该值，还需看到消费点。
 “首次无缓存”只有在用户关心或代码确实涉及这一场景时才需要分析。
 
+## 变量读写与跨组件通道
+
+逆推来源前，先把目标变量的写入点找全，再判断观察时刻谁最后写入。在所属文件内一次 `rg -n` 拿全命中，按命中读片段。
+
+**同一个变量，除了名字本身还要搜：**
+
+| 范式 | 容易漏的读写形式 |
+| --- | --- |
+| Vue 2 Options | `this.x`、模板里的 `x`、字符串键（`watch: { 'form.x' }`、`$set(obj, 'x')`、`mapState(['x'])`）、`.sync` / `update:x`、mixins / extends 中的同名定义 |
+| Vue 3 组合式 | `x.value`、模板中自动解包的 `x`、`toRefs` / `storeToRefs` 解构出的别名、`defineModel`、`defineExpose`、composable 返回值的重命名 |
+| React Hooks | setter（`setX`）才是写入者、reducer 里对应的 action、`xRef.current`、自定义 hook 返回值的解构重命名、Context value |
+| 通用 | 原地修改（`push` / `splice` / `sort` / `reverse` / `Object.assign(target, …)` / 属性赋值）；别名（`const list = this.rows` 与原数组同一引用）；副本（`{ ...form }` 改了不会回写原对象） |
+
+**跨组件找另一端：** 名字常在边界改变，按通道搜对端，不按原名硬搜。
+
+| 通道 | 搜什么 |
+| --- | --- |
+| props | 父模板的 `:propName` 与 kebab-case `:prop-name`、JSX `propName=`；子组件里的 prop 名可能和父级变量名完全不同；prop 默认值只在父级未传或传 `undefined` 时生效 |
+| 事件 / 回调 | `$emit('evt')` ↔ `@evt` / `v-on:evt`；React 的 `onXxx` prop ↔ 子组件内的调用处 |
+| v-model | Vue 2：`value` + `input`（或组件 `model` 选项）、`.sync` → `update:x`；Vue 3：`modelValue` + `update:modelValue`，`v-model:x` → `x` + `update:x` |
+| provide / inject、Context | 注入 key（字符串或 Symbol）、Provider 的 value |
+| store | 模块命名空间 + state / getter / mutation / action 名；`mapXxx`、`useStore`、`storeToRefs`、`useSelector` |
+| 父调子方法 | `$refs.x.method()`、`ref.current.method()` ↔ `defineExpose` / `useImperativeHandle` |
+| 事件总线、全局 | 事件名字符串（`$on` / `emit` / mitt）、`window.x`、storage key |
+| 路由 | query / params 名、`$route.query.x`、`useSearchParams` |
+| 作用域插槽 | `v-slot="{ row }"`、`#default="scope"` 暴露的字段 |
+
+没有 import 却能用的标识符，查自动导入配置与声明文件（如 `auto-imports.d.ts`、`components.d.ts`）、全局注册（`Vue.component`、`app.component`、`Vue.prototype.$x`）或框架约定目录。
+
 ## 多写入渠道与观察时间
 
 复杂页面先确认最终消费对象、实例和 key，再分开同一状态的写入：
 
 - `v-model` 展开 prop、草稿、更新事件和回写；reset、watch、store 或延迟 emit 可能在仍挂载时覆盖。
+- 回显、reset 等程序赋值同样会触发 watch / effect，而它们在本轮同步赋值之后才执行，可能把刚回显的值改掉；“显示的不是接口值”常是这一类。
 - 缓存、刷新和编辑都可能写同一字段；分别确认读取、失效和 key，命中缓存不等于跳过刷新。
 - `setTimeout` / `setInterval` 区分捕获值与执行时读取；注册顺序不证明先于请求完成，并检查清理、停用和 reset。
 - `data/error/loading` 共享身份时一起解释，独立资源按 key 分开追踪。

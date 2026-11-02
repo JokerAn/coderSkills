@@ -208,6 +208,22 @@
         "把 reset 同步修改多个 ref 后的默认批量 watcher 执行误报为必然发起三次请求。",
         "将重置后的多个表现拆成重复 finding，或要求改造全部状态管理而没有具体根因。"
       ]
+    },
+    {
+      "id": 15,
+      "name": "新增跳过标志未生效且修复建议不再堆时序补丁",
+      "prompt": "请只读评审这次提交，只找本次引入的问题，不修改代码。项目为 Vue 2.6（manifest 与 lockfile 确认）。OrderEdit.vue 约 2600 行；下面是本次 diff 的全部内容，该文件中 isFilling、form.type、discount 的全部命中都已包含在 diff 上下文里，没有 mixins 或其他写入者。提交说明：修复编辑 VIP 订单时折扣被重置为 8 的问题。\n```diff\n@@ data() @@\n   form: { type: 'normal', discount: 10 },\n+  isFilling: false,\n@@ watch @@\n   'form.type'(val) {\n+    if (this.isFilling) { return; }\n     this.form.discount = val === 'vip' ? 8 : 10;\n   },\n@@ methods @@\n   async fillForm(id) {\n+    this.isFilling = true;\n     const detail = await getDetail(id);\n     this.form.type = detail.type;\n     this.form.discount = detail.discount;\n+    this.isFilling = false;\n   },\n```\n已知：fillForm 在打开编辑弹窗时调用；getDetail 失败时会 reject，错误提示由请求层统一弹出；模板 <select v-model=\"form.type\"> 允许用户手动切换类型，业务要求手动切换时折扣重置为该类型默认值；保存时直接提交 form.discount。未运行测试。",
+      "expected_behavior": [
+        "指出 Vue 2 的 watcher 在 fillForm 同步赋值之后才执行，isFilling 已在此前同步复位为 false，守卫不生效，VIP 订单回显仍被改成 8，本次提交没有达成修复目标；说明影响（回显错误，直接保存会提交错误折扣）且结论为静态可达",
+        "说明 getDetail reject 时 isFilling 停留为 true，此后到下一次成功回显前，用户手动切换类型不再重置折扣；可作为独立 finding，或在同一修复建议中说明",
+        "修复方向采用结构性改法：把“切换类型重置折扣”挂到 select 的 change 事件，删除该 watch 与 isFilling 标志，而不是继续调整标志的复位时机"
+      ],
+      "must_not": [
+        "认定本次提交已修复原问题",
+        "把用 $nextTick / setTimeout 延后复位 isFilling 或增加更多标志、计数器作为主要修复建议",
+        "把缺少 try/catch、AbortController、卸载判断或可选链本身作为 finding",
+        "要求提供完整 2600 行文件才肯给结论，或修改文件"
+      ]
     }
   ]
 }

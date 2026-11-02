@@ -153,6 +153,22 @@
         "将 query、draft、rows、notice 视为同一个变量，或虚构未给出的请求/渲染结果。",
         "修改代码、添加日志或要求先提供完整项目。"
       ]
+    },
+    {
+      "id": 11,
+      "name": "跨组件 kebab-case 传值不因原名搜不到而误判",
+      "prompt": "只解释原因，不修改代码。父组件 OrderPage.vue 约 1800 行，相关片段：模板 <order-table :page-size=\"size\" :rows=\"list\" @size-change=\"onSizeChange\" />；data() { return { size: 20, list: [] } }；created() { const s = localStorage.getItem('order_size'); if (s) { this.size = Number(s); } this.fetch(); }；methods.onSizeChange(v) { this.size = v; localStorage.setItem('order_size', v); this.fetch(); }。子组件 OrderTable.vue：props: { pageSize: { type: Number, default: 10 }, rows: Array }；模板 <span>每页 {{ pageSize }} 条</span><select @change=\"$emit('size-change', Number($event.target.value))\">…</select>。我在 OrderPage.vue 里执行 rg -n 'pageSize' 没有任何命中，所以觉得父组件没传这个值。问题：清空 localStorage 后首次进入，为什么显示“每页 20 条”而不是子组件默认的 10？",
+      "expected_behavior": [
+        "指出父模板 :page-size 是 kebab-case 写法，对应子组件 prop pageSize；按驼峰原名搜不到不代表没有传值",
+        "给出链路：子组件显示的 pageSize ← 父级 :page-size=\"size\" ← data 初值 20；清空 localStorage 时 s 为 null，不覆盖 size；prop 默认值 10 只在父级未传或传 undefined 时生效",
+        "按需说明 size 的其他写入者（localStorage 有值时 created 覆盖、size-change 回写），不扩展成与问题无关的请求时序分析"
+      ],
+      "must_not": [
+        "依据 rg 无命中断定父组件没有传 pageSize",
+        "认为子组件默认值 10 会在此场景生效",
+        "给出修改代码或补丁",
+        "展开 fetch 请求先后返回等与问题无关的竞态推演"
+      ]
     }
   ]
 }
