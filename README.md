@@ -1,13 +1,14 @@
 # coderSkills
 
-面向 **Vue 2 / Vue 3 / React Hooks** 的前端 AI 技能集，采用 Agent Skills 目录格式。四个 skill 分别负责修改、评审、溯源和可视化，也能按用户目标衔接执行。
+采用 Agent Skills 目录格式。四个 skill 面向 **Vue 2 / Vue 3 / React Hooks** 项目，分别负责修改、评审、溯源和可视化。`team` 用于在 Codex 中并行推进独立子任务或安排独立复核。
 
-| Skill（中文显示名称） | 交付结果 | 典型请求 |
+| Skill | 交付结果 | 典型请求 |
 | --- | --- | --- |
 | [web-code-modifier](web-code-modifier/SKILL.md) | 完成修改，解释原因，报告实际验证结果 | “帮我修这个”“改了没生效”“改 A 影响 B” |
 | [web-code-reviewer](web-code-reviewer/SKILL.md) | 按严重程度排序、有触发条件与证据的问题清单 | “review 一下”“这段能不能合并”“找回归” |
 | [web-code-tracer](web-code-tracer/SKILL.md) | 解释来源、路径、条件与覆盖关系，默认只读 | “这个值从哪来”“为什么不是接口”“怎么实现的” |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | 按阅读目标交付清晰、可核查的 Mermaid 图 | “画流程图”“画调用链”“把这段代码画清楚” |
+| [team](team/SKILL.md) | 由 Codex 原生子 Agent 分工或独立复核，主 Agent 负责整合、验证和交付 | “把这两块并行做”“请子 Agent 独立复核这次改动” |
 
 共同原则：**按风险选择深度，关键结论能核查，静态推导与运行观察分开报告**。简单问题直接回答或修改；缺少上下文时，先完成能独立确认的部分。
 
@@ -25,9 +26,9 @@
 - **溯源与评审不过度**：溯源不罗列没有证据的理论时序，结论用一行链路写清每一跳的文件与行号；评审不把“缺少可选链 / try/catch / 请求取消”当缺陷，重点检查 diff 新增的跳过标志、延迟赋值等时序补丁本身是否失效，修复建议给结构性最小改法；过度设计未造成缺陷时，只在用户要求优化时按 P3 列出。
 - **顺带发现按级处理**：P0/P1 当次修完；P2（真实但不在目标内、正常使用不一定触发）不写进代码，交付时列一条；P3 默认不提。跨文件改动先决定改共享层还是调用点，不在共享函数里加模式开关。
 - **减少环境假设**：框架版本以依赖和配置为准，MCP 工具经发现后按需使用；没有特定工具也可以完成任务。
-- **可持续验证**：每个 skill 配有包含输入、预期行为和禁止行为的评估用例，仓库提供无第三方 Python 依赖的结构校验工具。
+- **可持续验证**：四个前端 skill 配有包含输入、预期行为和禁止行为的评估用例，仓库提供无第三方 Python 依赖的结构校验工具。
 - **统一证据术语**：静态事实、条件结论、运行确认三档命名在三个前端 skill 中保持一致，便于 tracer 的结论直接交给 modifier 复用。
-- **版本可追溯**：每个 `SKILL.md` 带语义化 `version`；校验器提供 `--manifest` 生成文件摘要，`--report` 比对评测记录——内容一改、过期的评测记录即校验失败，不会静默冒充当前版本的结论。
+- **版本可追溯**：四个前端 skill 的 `SKILL.md` 带语义化 `version`；校验器提供 `--manifest` 生成文件摘要，`--report` 比对评测记录——内容一改、过期的评测记录即校验失败，不会静默冒充当前版本的结论。
 
 ## 目录结构
 
@@ -56,6 +57,8 @@ coderSkills/
 │   ├── agents/openai.yaml
 │   ├── references/
 │   └── evals/evals.json
+├── team/
+│   └── SKILL.md
 └── scripts/
     ├── show-skill.sh
     ├── find-symbol.sh
@@ -66,9 +69,9 @@ coderSkills/
 
 ## 安装与任务衔接
 
-将需要的 **整个 skill 目录** 放入宿主配置的技能目录，保留 `SKILL.md`、`agents/` 与 `references/` 的相对路径。`evals/` 用于维护评估，建议一起保留。四个 skill 可以独立安装，不依赖仓库根目录脚本、其他 skill 或特定 MCP。
+将需要的 **整个 skill 目录** 放入宿主配置的技能目录。若目录含有 `agents/` 或 `references/`，保留它们与 `SKILL.md` 的相对路径。`evals/` 用于维护评估，建议一起保留。
 
-四个 skill 的目录名、`SKILL.md` 中的 `name` 和 `agents/openai.yaml` 中的 `interface.display_name` 统一使用中文名称：“web-code-modifier”“web-code-reviewer”“web-code-tracer”“mermaid-diagram”。可使用 `$web-code-modifier`、`$web-code-reviewer`、`$web-code-tracer`、`$mermaid-diagram` 显式调用。升级安装时移除旧版英文名称目录，再复制中文名称目录；若界面未刷新，重启 Codex 后查看技能列表。
+在 Codex 中可使用 `$web-code-modifier`、`$web-code-reviewer`、`$web-code-tracer`、`$mermaid-diagram` 或 `$team` 显式调用。`team` 需要当前会话提供 Codex 原生子 Agent 工具。若技能列表未刷新，重启 Codex 后查看。
 
 `SKILL.md` 的 YAML frontmatter 提供 `name` 和 `description`；宿主通常用它判断何时加载正文。实际自动发现路径、是否需重新加载及工具权限由宿主决定。引用资料只在相关任务中读取。
 
@@ -76,12 +79,13 @@ coderSkills/
 - “定位问题并修复”：modifier，连续完成诊断与实施。
 - “review 这次变更”：review，只读检查。
 - “review 后把确认的问题修掉”：先 review，再 modifier，复用已核实的上下文。
+- “并行完成两个独立子任务”或“请子 Agent 独立复核”：team，由主 Agent 划定分工与验收范围，汇总并验证结果。
 
 用户改变任务意图时按最新授权衔接；不要求重复确认，也不因另一个 skill 未安装而停止已能完成的工作。
 
 ### DeepSeek Harness
 
-DeepSeek Harness 由 `@deepseek-ai/dsh-skill-filesystem` 提供方发现本地 skill，按优先级扫描 `<projectRoot>/.dsh/skills`、`<projectRoot>/.agents/skills`、`Config.customSkillDirs`、`$DSH_HOME/skills`（默认 `~/.dsh/skills`）与 `~/.agents/skills`，只识别根目录下一层的 `<name>/SKILL.md`。
+下方安装脚本覆盖表中的四个前端 skill。DeepSeek Harness 由 `@deepseek-ai/dsh-skill-filesystem` 提供方发现本地 skill，按优先级扫描 `<projectRoot>/.dsh/skills`、`<projectRoot>/.agents/skills`、`Config.customSkillDirs`、`$DSH_HOME/skills`（默认 `~/.dsh/skills`）与 `~/.agents/skills`，只识别根目录下一层的 `<name>/SKILL.md`。
 
 **Harness 要求 frontmatter 的 `name` 匹配 `^[a-z0-9]+(?:-[a-z0-9]+)*$`**，中文名称会被连同警告静默丢弃。因此安装时用脚本生成一份只改写 `name` 的 `SKILL.md`，其余内容（正文、`agents/`、`references/`、`evals/`）保持原样指向仓库：
 
@@ -127,7 +131,7 @@ python3 scripts/validate-skills.py --report reports/xxx.json  # 校验评测报�
 
 Shell 脚本使用 Bash；`show-skill.sh` 使用 Python 3 校验中文名称；搜索优先使用 `rg`，不可用时回退 `grep`。`find-symbol.sh` 的退出码是：`0` 找到匹配，`1` 没有匹配，`2` 参数或检索错误。与旧版相比，默认搜索改为字面量且不再吞掉错误；需要正则的调用应增加 `--regex`。
 
-结构校验器检查仓库约定的 frontmatter 子集（含 `version` 语义化版本）、名称、正文长度、skill 内相对文件链接及评估数据格式。`--manifest` 以稳定顺序输出各 skill 文件的 SHA-256，供评测报告记录所测版本；`--report` 反过来校验报告，并重新计算摘要——skill 内容一变、报告记录的版本即告失效，需要重跑或显式标注过期。
+结构校验器检查仓库约定的 frontmatter 子集（含 `version` 语义化版本）、名称、正文长度、skill 内相对文件链接及评估数据格式。全仓校验会扫描 `team`，目前会报告缺少 `version` 和 `evals/evals.json`。`--manifest` 以稳定顺序输出各 skill 文件的 SHA-256，供评测报告记录所测版本；`--report` 反过来校验报告，并重新计算摘要——skill 内容一变、报告记录的版本即告失效，需要重跑或显式标注过期。
 
 它不是通用 YAML 解析器，不验证 Markdown 标题锚点，也不能证明模型行为正确。摘要一致只说明报告指向当前内容，不代表评估结论仍然成立。
 
