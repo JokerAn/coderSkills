@@ -1,0 +1,35 @@
+java-code-modifier/SKILL.md
+  s_e71819effb787d::t_bb574de8f1384d 3,6,10,12,16,18,22,24
+  h_7d51a566ab5aa2 1-2,4-5,7,9,11,15,17,21,23
+  s_e71819effb787d::t_abc9b7afce56dd 13-14,19,25-30
+  s_e71819effb787d::t_6951031169aac0 8,20
+  s_e71819effb787d::t_72ecfafcb13ffd 31-33
+  h_7d51a566ab5aa2 34-176
+java-code-modifier/agents/openai.yaml
+  h_7d51a566ab5aa2 1-2
+java-code-modifier/evals/evals.json
+  h_7d51a566ab5aa2 1-150
+java-code-modifier/references/change-checks.md
+  h_7d51a566ab5aa2 1-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1fce82637cf7e5906ea5cf4c12c12f591b8754b4",
+  "prompts": {},
+  "humans": {
+    "h_7d51a566ab5aa2": {
+      "author": "anshunli1 <anshunli1@jd.com>"
+    }
+  },
+  "sessions": {
+    "s_e71819effb787d": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255b8-ca5d-70c3-8bd4-7b222df9867b",
+        "model": "auto/gpt-6.2-astra"
+      },
+      "human_author": "anshunli1 <anshunli1@jd.com>"
+    }
+  }
+}
