@@ -1,0 +1,14 @@
+README.md
+  h_7d51a566ab5aa2 3,11,62-66,83,91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f8780a8bb0cda30959d912b8732e950db58a7e7a",
+  "prompts": {},
+  "humans": {
+    "h_7d51a566ab5aa2": {
+      "author": "anshunli1 <anshunli1@jd.com>"
+    }
+  }
+}
