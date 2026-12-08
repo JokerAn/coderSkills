@@ -1,0 +1,20 @@
+java-teaching/SKILL.md
+  s_ea72b6579cc3cc::t_aad17cb98886e0 23,34
+  s_ea72b6579cc3cc::t_a54e05b32680e5 3,8,10,12-15,17-22,24-33,35-37,39-59,62-67,70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "ba984d0484d2256f4fa2a86f62d379c7b1ef02a6",
+  "prompts": {},
+  "sessions": {
+    "s_ea72b6579cc3cc": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24f6a-025b-7ec2-b836-72acc29e1ef0",
+        "model": "krill/gpt-6.2-sol"
+      },
+      "human_author": "anshunli1 <anshunli1@jd.com>"
+    }
+  }
+}
