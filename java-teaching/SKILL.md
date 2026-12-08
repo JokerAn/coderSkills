@@ -50,13 +50,23 @@ description: "按「java教学」方式，为熟悉 TypeScript、Vue、React Hoo
 
 ## 四、Java 语法按需类比原则（仅在代码出现时用）
 
-用最贴近当前代码的一句话 TS / Node.js 类比带过，不开 Java 基础课：
+用一句贴近当前代码的 TS / JavaScript 类比带过。遇到工具类，先确认实际 `import`，再解释 `null` 和空值会走哪条分支。
 
 - `PerformingOrder performingOrder` → 对应 TS 的 `performingOrder: PerformingOrder`
 - `obj.getOrderNo()` → 读业务时直接按 `obj.orderNo` 理解
-- `List<T>` / `Map<K, V>` → `T[]` / `Record<K, V>`
-- `stream().filter(...).map(...).collect(...)` → JS 数组的 `.filter().map()` 链式转换
-- `Optional` / `Objects.nonNull` / `CollectionUtils.isEmpty` → 安全判空（类似 `?.` / `??` / `!arr?.length`）
+- `List<T>` / `Map<K, V>` / `Set<T>` → `T[]` / `Map<K, V>` / `Set<T>`。只按字符串键取值时，`Map` 也可以类比 `Record<string, V>`。
+- `for (int i = 0; i < list.size(); i++)` → `for (let i = 0; i < arr.length; i++)`，通过 `list.get(i)` / `arr[i]` 取当前元素。
+- `for (Order order : orders)` → `for (const order of orders)`，直接遍历元素。两边都可以用 `break` 提前结束、用 `continue` 跳过本轮。
+- `orders.forEach(order -> handle(order))` → `orders.forEach(order => handle(order))`。`return` 只结束当前回调，循环会继续。
+- `a.equals(b)` → 字符串按内容比较，类似两个 JS 字符串做 `a === b`。普通对象要看类有没有重写 `equals`，`a` 为 `null` 时调用会抛异常。`Objects.equals(a, b)` 允许传 `null`，两边都为 `null` 时返回 `true`。
+- `a == b` → 基本类型比较值。两个对象引用比较是否指向同一实例，类似 JS 对象的 `a === b`。Java 字符串也属于对象，按内容比较用 `equals`。
+- `Objects.isNull(x)` / `Objects.nonNull(x)` → `x === null` / `x !== null`。`Optional.ofNullable(x).orElseGet(() -> fallback())` → `x ?? fallback()`。
+- `list.isEmpty()` / `!list.isEmpty()` → `arr.length === 0` / `arr.length > 0`，调用前要保证集合存在。Apache Commons Collections 的 `CollectionUtils.isEmpty(list)` / `isNotEmpty(list)` 可接收 `null`，对应 `(arr?.length ?? 0) === 0` / `(arr?.length ?? 0) > 0`。
+- Apache Commons Lang 的 `StringUtils.isEmpty(s)` / `isNotEmpty(s)` → `(s?.length ?? 0) === 0` / `(s?.length ?? 0) > 0`，纯空白字符串的长度仍大于零。`StringUtils.isBlank(s)` 对 `null`、空串和纯空白都返回 `true`，日常可类比 `!s?.trim()`。
+- `list.size()` / `list.add(x)` / `list.contains(x)` → `arr.length` / `arr.push(x)` / `arr.includes(x)`。`add` 与 `push` 的返回值不同，`contains` 比较对象时按 Java 的 `equals` 规则。
+- `map.get(k)` / `map.put(k, v)` / `map.containsKey(k)` → `map.get(k)` / `map.set(k, v)` / `map.has(k)`。键不存在时，Java 的 `get` 返回 `null`，JS 的 `get` 返回 `undefined`。
+- `stream().filter(...).map(...).collect(Collectors.toList())` → JS 数组的 `.filter().map()`，先筛选，再转换，最后得到列表。
+- `stream().anyMatch(...)` / `allMatch(...)` → `arr.some(...)` / `arr.every(...)`。`stream().filter(...).findFirst()` → `arr.find(...)`，Java 用 `Optional` 表达匹配结果，JS 未匹配时返回 `undefined`。
 - `DTO / VO / PO / Entity` → 不同层级的数据结构（类比入参、出参、数据库表行对应的 TS interface）
 - `@Resource` / `@Autowired` → 先读出字段声明的类型，说明实例由 Spring 容器自动注入（类比已初始化好的单例 service）；是否是远程 RPC 调用，看 Bean 定义或 JSF/RPC 配置。
 

@@ -1,6 +1,6 @@
 # coderSkills
 
-采用 Agent Skills 目录格式。四个 skill 面向 **Vue 2 / Vue 3 / React Hooks** 项目，分别负责修改、评审、溯源和可视化。`team` 用于在 Codex 中并行推进独立子任务或安排独立复核。
+采用 Agent Skills 目录格式。四个 skill 面向 **Vue 2 / Vue 3 / React Hooks** 项目，分别负责修改、评审、溯源和可视化。`java-teaching` 帮助熟悉 TypeScript、Vue、React Hooks 和 Node.js 的开发者读懂 Java 业务代码。`team` 用于在 Codex 中并行推进独立子任务或安排独立复核。
 
 | Skill | 交付结果 | 典型请求 |
 | --- | --- | --- |
@@ -8,6 +8,7 @@
 | [web-code-reviewer](web-code-reviewer/SKILL.md) | 按严重程度排序、有触发条件与证据的问题清单 | “review 一下”“这段能不能合并”“找回归” |
 | [web-code-tracer](web-code-tracer/SKILL.md) | 解释来源、路径、条件与覆盖关系，默认只读 | “这个值从哪来”“为什么不是接口”“怎么实现的” |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | 按阅读目标交付清晰、可核查的 Mermaid 图 | “画流程图”“画调用链”“把这段代码画清楚” |
+| [java-teaching](java-teaching/SKILL.md) | 从 Node.js 接口视角讲解 Java 业务流程，追踪数据库、RPC 和返回字段来源，结合日志确认实际分支 | “逐行讲这个 Java 接口”“这个返回字段从哪来”“对照日志看走了哪条分支” |
 | [team](team/SKILL.md) | 由 Codex 原生子 Agent 分工或独立复核，主 Agent 负责整合、验证和交付 | “把这两块并行做”“请子 Agent 独立复核这次改动” |
 
 共同原则：**按风险选择深度，关键结论能核查，静态推导与运行观察分开报告**。简单问题直接回答或修改；缺少上下文时，先完成能独立确认的部分。
@@ -57,6 +58,8 @@ coderSkills/
 │   ├── agents/openai.yaml
 │   ├── references/
 │   └── evals/evals.json
+├── java-teaching/
+│   └── SKILL.md
 ├── team/
 │   └── SKILL.md
 └── scripts/
@@ -71,7 +74,7 @@ coderSkills/
 
 将需要的 **整个 skill 目录** 放入宿主配置的技能目录。若目录含有 `agents/` 或 `references/`，保留它们与 `SKILL.md` 的相对路径。`evals/` 用于维护评估，建议一起保留。
 
-在 Codex 中可使用 `$web-code-modifier`、`$web-code-reviewer`、`$web-code-tracer`、`$mermaid-diagram` 或 `$team` 显式调用。`team` 需要当前会话提供 Codex 原生子 Agent 工具。若技能列表未刷新，重启 Codex 后查看。
+在 Codex 中可使用 `$web-code-modifier`、`$web-code-reviewer`、`$web-code-tracer`、`$mermaid-diagram`、`$java-teaching` 或 `$team` 显式调用。`team` 需要当前会话提供 Codex 原生子 Agent 工具。若技能列表未刷新，重启 Codex 后查看。
 
 `SKILL.md` 的 YAML frontmatter 提供 `name` 和 `description`；宿主通常用它判断何时加载正文。实际自动发现路径、是否需重新加载及工具权限由宿主决定。引用资料只在相关任务中读取。
 
@@ -79,6 +82,7 @@ coderSkills/
 - “定位问题并修复”：modifier，连续完成诊断与实施。
 - “review 这次变更”：review，只读检查。
 - “review 后把确认的问题修掉”：先 review，再 modifier，复用已核实的上下文。
+- “带我读这个 Java 接口”：用 `java-teaching` 梳理入参、查库或 RPC、结果组装与返回值，遇到 Java 语法时用 TypeScript 或 Node.js 类比。
 - “并行完成两个独立子任务”或“请子 Agent 独立复核”：team，由主 Agent 划定分工与验收范围，汇总并验证结果。
 
 用户改变任务意图时按最新授权衔接；不要求重复确认，也不因另一个 skill 未安装而停止已能完成的工作。
@@ -131,7 +135,7 @@ python3 scripts/validate-skills.py --report reports/xxx.json  # 校验评测报�
 
 Shell 脚本使用 Bash；`show-skill.sh` 使用 Python 3 校验中文名称；搜索优先使用 `rg`，不可用时回退 `grep`。`find-symbol.sh` 的退出码是：`0` 找到匹配，`1` 没有匹配，`2` 参数或检索错误。与旧版相比，默认搜索改为字面量且不再吞掉错误；需要正则的调用应增加 `--regex`。
 
-结构校验器检查仓库约定的 frontmatter 子集（含 `version` 语义化版本）、名称、正文长度、skill 内相对文件链接及评估数据格式。全仓校验会扫描 `team`，目前会报告缺少 `version` 和 `evals/evals.json`。`--manifest` 以稳定顺序输出各 skill 文件的 SHA-256，供评测报告记录所测版本；`--report` 反过来校验报告，并重新计算摘要——skill 内容一变、报告记录的版本即告失效，需要重跑或显式标注过期。
+结构校验器检查仓库约定的 frontmatter 子集（含 `version` 语义化版本）、名称、正文长度、skill 内相对文件链接及评估数据格式。全仓校验会报告 `java-teaching` 和 `team` 缺少 `version` 和 `evals/evals.json`。`--manifest` 以稳定顺序输出各 skill 文件的 SHA-256，供评测报告记录所测版本；`--report` 反过来校验报告，并重新计算摘要——skill 内容一变、报告记录的版本即告失效，需要重跑或显式标注过期。
 
 它不是通用 YAML 解析器，不验证 Markdown 标题锚点，也不能证明模型行为正确。摘要一致只说明报告指向当前内容，不代表评估结论仍然成立。
 
