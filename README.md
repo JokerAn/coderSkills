@@ -1,6 +1,6 @@
 # coderSkills
 
-采用 Agent Skills 目录格式。四个 skill 面向 **Vue 2 / Vue 3 / React Hooks** 项目，分别负责修改、评审、溯源和可视化。`java-teaching` 帮助熟悉 TypeScript、Vue、React Hooks 和 Node.js 的开发者读懂 Java 业务代码。`team` 用于在 Codex 中并行推进独立子任务或安排独立复核。
+采用 Agent Skills 目录格式。四个 skill 面向 **Vue 2 / Vue 3 / React Hooks** 项目，分别负责修改、评审、溯源和可视化；`java-code-modifier` 与 `java-teaching` 面向 **Java 后端**项目，分别负责严控范围的最小改动修复与结合 Node.js 视角的代码讲解；`team` 用于在 Codex 中并行推进独立子任务或安排独立复核。
 
 | Skill | 交付结果 | 典型请求 |
 | --- | --- | --- |
@@ -8,6 +8,7 @@
 | [web-code-reviewer](web-code-reviewer/SKILL.md) | 按严重程度排序、有触发条件与证据的问题清单 | “review 一下”“这段能不能合并”“找回归” |
 | [web-code-tracer](web-code-tracer/SKILL.md) | 解释来源、路径、条件与覆盖关系，默认只读 | “这个值从哪来”“为什么不是接口”“怎么实现的” |
 | [mermaid-diagram](mermaid-diagram/SKILL.md) | 按阅读目标交付清晰、可核查的 Mermaid 图 | “画流程图”“画调用链”“把这段代码画清楚” |
+| [java-code-modifier](java-code-modifier/SKILL.md) | 严控改动范围、去除过度防御，完成 Java 后端最小修改与验证 | “改这个 Java 接口”“补个返回字段”“修下 MyBatis 查询/分支” |
 | [java-teaching](java-teaching/SKILL.md) | 从 Node.js 接口视角讲解 Java 业务流程，追踪数据库、RPC 和返回字段来源，结合日志确认实际分支 | “逐行讲这个 Java 接口”“这个返回字段从哪来”“对照日志看走了哪条分支” |
 | [team](team/SKILL.md) | 由 Codex 原生子 Agent 分工或独立复核，主 Agent 负责整合、验证和交付 | “把这两块并行做”“请子 Agent 独立复核这次改动” |
 
@@ -58,6 +59,11 @@ coderSkills/
 │   ├── agents/openai.yaml
 │   ├── references/
 │   └── evals/evals.json
+├── java-code-modifier/
+│   ├── SKILL.md
+│   ├── agents/openai.yaml
+│   ├── references/change-checks.md
+│   └── evals/evals.json
 ├── java-teaching/
 │   └── SKILL.md
 ├── team/
@@ -74,7 +80,7 @@ coderSkills/
 
 将需要的 **整个 skill 目录** 放入宿主配置的技能目录。若目录含有 `agents/` 或 `references/`，保留它们与 `SKILL.md` 的相对路径。`evals/` 用于维护评估，建议一起保留。
 
-在 Codex 中可使用 `$web-code-modifier`、`$web-code-reviewer`、`$web-code-tracer`、`$mermaid-diagram`、`$java-teaching` 或 `$team` 显式调用。`team` 需要当前会话提供 Codex 原生子 Agent 工具。若技能列表未刷新，重启 Codex 后查看。
+在 Codex 中可使用 `$web-code-modifier`、`$web-code-reviewer`、`$web-code-tracer`、`$mermaid-diagram`、`$java-code-modifier`、`$java-teaching` 或 `$team` 显式调用。`team` 需要当前会话提供 Codex 原生子 Agent 工具。若技能列表未刷新，重启 Codex 后查看。
 
 `SKILL.md` 的 YAML frontmatter 提供 `name` 和 `description`；宿主通常用它判断何时加载正文。实际自动发现路径、是否需重新加载及工具权限由宿主决定。引用资料只在相关任务中读取。
 
@@ -82,6 +88,7 @@ coderSkills/
 - “定位问题并修复”：modifier，连续完成诊断与实施。
 - “review 这次变更”：review，只读检查。
 - “review 后把确认的问题修掉”：先 review，再 modifier，复用已核实的上下文。
+- “改这个 Java 接口 / 修 MyBatis 查询 / 补返回字段”：用 `java-code-modifier`，优先复用组装处数据与已有读方法，不牵动写链路、不堆冗余防御代码。
 - “带我读这个 Java 接口”：用 `java-teaching` 梳理入参、查库或 RPC、结果组装与返回值，遇到 Java 语法时用 TypeScript 或 Node.js 类比。
 - “并行完成两个独立子任务”或“请子 Agent 独立复核”：team，由主 Agent 划定分工与验收范围，汇总并验证结果。
 
