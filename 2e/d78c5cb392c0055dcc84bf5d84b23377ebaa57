@@ -1,0 +1,22 @@
+README.md
+  s_254949a8e8a4db::t_900b74fac6fecc 3,11,61-62,77,85,138
+java-teaching/SKILL.md
+  s_254949a8e8a4db::t_05e5f0155b2a55 53,57-63,66-67,69
+  s_254949a8e8a4db::t_2b5a949f6fd6d1 64-65,68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2ed78c5cb392c0055dcc84bf5d84b23377ebaa57",
+  "prompts": {},
+  "sessions": {
+    "s_254949a8e8a4db": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2536a-476f-7283-b0ec-67e9625960aa",
+        "model": "krill/gpt-6.2-sol"
+      },
+      "human_author": "anshunli1 <anshunli1@jd.com>"
+    }
+  }
+}
