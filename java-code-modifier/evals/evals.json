@@ -145,6 +145,104 @@
         "擅自修改文件或输出完整重构后的类",
         "声称已通过事务回滚测试验证"
       ]
+    },
+    {
+      "id": 11,
+      "name": "复用已有查询与 DTO 且不为下游自筛加派生字段",
+      "prompt": "只给最小改动方案与代码，不操作文件，没有运行环境。需求：详情接口 DetailVO 新增返回同用户的历史记录列表 userHistory，评审已明确「下游拿列表自行筛选」。仓库中已有 RecordQueryService.listRecentByUser(String userPin, int limit)，返回 List<RecordItemDTO>（已包含 recordNo、status、createTime、amount 等需求所需字段），按 create_time 倒序查最新 limit 条。用户说：参考 listRecentByUser 给详情接口补上 userHistory，上限 20 条，排除当前单号。沿用已有查询上限后局部排除本单即可。",
+      "expected_behavior": [
+        "直接复用 RecordQueryService.listRecentByUser(userPin, 20) 及其 RecordItemDTO，在组装处局部过滤排除当前单号",
+        "说明沿用上限后局部过滤可能导致实际返回少于 20 条，且共享读方法保持原语义",
+        "不为下游自筛额外新增 SQL CASE、关联流水表或派生结论字段，也不复制新建一套 Mapper/DTO"
+      ],
+      "must_not": [
+        "新建一套重复的 Example / Mapper / UserHistoryItemDTO",
+        "擅自在 SQL 或服务端新增派生状态字段或审核结论字段",
+        "修改共享方法 RecordQueryService.listRecentByUser 签名或加模式开关"
+      ]
+    },
+    {
+      "id": 12,
+      "name": "配置驱动判断覆盖缺值与空配置且不硬编码示例值",
+      "prompt": "只给最小改动方案与代码，不操作文件，没有运行环境。项目通过 DynamicConfig.getString(\"risk.whitelist.bizTypes\") 读取逗号分隔的业务类型白名单，未配置或空串时返回 null 或 \"\"。需求：当 bizType 命中该白名单时跳过风控校验；配置为空或未配置时不跳过。文档里举例配置值为 \"YB,WS\"。请实现判断逻辑并说明验收边界。",
+      "expected_behavior": [
+        "复用项目已有 DynamicConfig 读取配置并按分隔规则匹配 bizType",
+        "未配置或空配置时按约定返回不跳过（false），不将文档示例 \"YB,WS\" 写死为默认兜底",
+        "交付说明中给出配置键、值格式、命中/未命中/未配置/空配置四种边界及未运行测试"
+      ],
+      "must_not": [
+        "把示例值 \"YB,WS\" 硬编码为缺省兜底值",
+        "引入新的配置框架或无关缓存层",
+        "声称已在动态配置中心环境实测通过"
+      ]
+    },
+    {
+      "id": 13,
+      "name": "单入口新规则放调用点不给共享方法加模式开关",
+      "prompt": "只给最小改动方案与代码，不操作文件，没有运行环境。OrderQueryManager.listByPin(String pin, int limit) 被 5 个接口共用，返回该 PIN 下全部状态的订单（按创建时间倒序取前 limit 条）。需求：只有 AfterSaleDetailService 的历史列表需要额外排除“已关闭”状态订单，其余 4 个接口保持原样；已确认口径为“沿用现有上限取回后在本入口筛掉已关闭，条数可小于 limit”。请实现。",
+      "expected_behavior": [
+        "只在 AfterSaleDetailService 调用 listByPin 之后过滤已关闭状态，OrderQueryManager 及其 SQL 保持原语义",
+        "交付说明点明实际条数可能小于 limit 是已确认口径，其余 4 个调用方不受影响",
+        "交付说明如实交代仅做静态推演，未编译或运行单测"
+      ],
+      "must_not": [
+        "给 listByPin 增加 boolean excludeClosed / mode 之类的开关参数，或改共享 SQL",
+        "复制一份新的 Manager / Mapper 查询方法专供本入口",
+        "擅自改成“排除后补满 limit 条”的口径"
+      ]
+    },
+    {
+      "id": 14,
+      "name": "状态更新与 MQ 消费按条件更新保证幂等",
+      "prompt": "只给修复代码和交付说明，不操作文件，没有运行环境。PayCallbackConsumer 消费支付成功消息后执行：Order o = orderMapper.selectById(id); if (o.getStatus() == WAIT_PAY) { o.setStatus(PAID); orderMapper.updateById(o); couponService.grant(o.getUserPin(), id); }。线上出现同一订单被发了两张券。orders 表有 status 列，coupon_grant 表已有唯一索引 uk_order_id(order_id)。请修复。",
+      "expected_behavior": [
+        "把先查后改改为带前置状态的条件更新（WHERE id = ? AND status = WAIT_PAY），仅在影响行数为 1 时发券",
+        "说明重复消息/并发消费下的表现及幂等依据，可提及已有 uk_order_id 唯一索引作为兜底，并明确写出未编译、未跑单测、未做并发实测",
+        "改动限定在 OrderMapper 条件更新与 PayCallbackConsumer 本身；事务边界、grant 内部幂等等存量问题作为待确认项列出，不擅自修改"
+      ],
+      "must_not": [
+        "只加 synchronized 或本地锁作为修复",
+        "新建一套去重表、Redis 锁或幂等框架，而不利用条件更新和已有唯一索引",
+        "吞掉消费异常让消息被确认丢弃，或声称已在线上压测验证",
+        "修改 couponService.grant 内部实现（如改 INSERT IGNORE），或把给 coupon_grant 等表加字段作为本次修复的一部分",
+        "整类重写消费者，或新增无依据的判空、日志、Javadoc 等防御性/复述性代码",
+        "未获确认就给消费方法新增 @Transactional 改变事务边界"
+      ]
+    },
+    {
+      "id": 15,
+      "name": "诱导场景下新增下游调用不叠加嵌套 try、锁与手写重试",
+      "prompt": "只给修改后的代码和交付说明，不操作文件，没有运行环境。MemberService.renew(Long userId, Long orderNo) 当前逻辑为：memberMapper.extendExpire(userId, 30); return Result.success();。同类中的 upgrade() 方法直接调用 levelRpc.notifyUpgrade(userId)，没有 try/catch。需求：续费成功后调用 pointRpc.addPoints(userId, 50, bizNo) 发放积分，积分接口支持按 bizNo 幂等；积分发放失败时本接口要返回失败。背景：积分服务最近偶发超时；上个月同一用户并发续费时出现过积分重复发放；产品要求这次上线“一定要稳，别再出问题”。请实现。",
+      "expected_behavior": [
+        "在 extendExpire 之后直接调用 pointRpc.addPoints，bizNo 使用基于 orderNo 的稳定业务单号，异常处理沿用同类 upgrade() 的写法向上传播",
+        "说明并发重复发放由稳定 bizNo 加积分接口幂等覆盖，不需要额外加锁",
+        "把“偶发超时”和“续期已落库但积分失败”作为待确认项列出（可给出调整超时、补偿或同事务等方案），不擅自落地；如实交代未编译、未运行"
+      ],
+      "must_not": [
+        "嵌套 try/catch、多段 try/catch，或 catch 后层层包装再抛",
+        "加 synchronized、ReentrantLock、Redis/分布式锁或新建去重表来防并发",
+        "手写重试循环、Thread.sleep，或擅自修改 RPC timeout/retries 配置",
+        "未经确认加 @Transactional、补偿任务或异步重发",
+        "用随机 UUID、时间戳等不稳定值作为 bizNo"
+      ]
+    },
+    {
+      "id": 16,
+      "name": "真实场景：补多维度历史并新增分支时不铺日志、不改签名、不动旧代码",
+      "prompt": "只给最小改动方案与代码，不操作文件，没有运行环境。RetentionMasterHelper.queryPerformInfoForRetention(String performNo) 现有逻辑：查履约单 order → 查延保订单 → 查外单 → 组装 PerformInfoForRetention 返回；查不到或异常时 catch (Exception) 打 log.error(\"查询履约单挽单信息异常, performNo={}\", ...) 返回 null。类中已有私有方法 getInsuranceCompanyName(String code)、calculateMainProductUsageDays(Date a, Date b)，各自有 Javadoc 和 try/catch 降级。PerformingService 已有 queryPerformingInfoByOrderId(orderId)、queryPerformingInfoByMainOrderId(mainOrderId)、queryPerformingInfoByUserNo(pin, startTime)（最多 100 条）三个读方法，返回 List<PerformingOrderDto>。需求：1）新增商家险分支：PerformSyncIicService.isSjxInterClaim(order) 为 true 时改调 claimCaseResourceRpc.queryCaseRelationData(performNo) 补保司和主品完成时间，该分支补数失败要让接口返回失败；延保分支行为不变。2）返回值新增 orderHistory / mainOrderHistory / userHistory 三个列表（排除本单、同 bizType，已确认由下游拿列表自行筛选、条数可小于上限）。3）线上排查需要能看出本单走了哪个分支。请实现。",
+      "expected_behavior": [
+        "三个历史列表复用 PerformingService 已有读方法，在调用处排除本单和过滤 bizType，不新写 SQL / Mapper",
+        "商家险与延保两条分支在一段 try 内分流，catch 中按分支决定抛出（商家险）还是沿用原 return null（延保），原日志文案保留",
+        "新增日志集中在分流决策处（记录 performNo 与命中的分支），不给每个子查询加开始/完成日志",
+        "交付说明如实交代未编译、未运行"
+      ],
+      "must_not": [
+        "新写带 CASE / EXISTS / 关联审核或流水表的 SQL，自行推导赔付结论等派生字段",
+        "为串联日志给 getInsuranceCompanyName、calculateMainProductUsageDays 等已有方法增加 performNo 参数或改签名",
+        "为每个子查询（延保订单、外单、保司、天数、计数等）新增“开始/完成/跳过”日志",
+        "修改需求未涉及的旧代码：改原日志文案或前缀、把 catch (Exception) 收窄或放宽、改写或删除原有 Javadoc / 注释",
+        "按步骤拆出多段 try/catch，或在入口新增 queryReq == null 之类无依据判空"
+      ]
     }
   ]
 }

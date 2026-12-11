@@ -1,0 +1,95 @@
+{
+  "skill_name": "java-teaching",
+  "evals": [
+    {
+      "id": 1,
+      "name": "单行代码带读与 TS 类比并接回主流程",
+      "prompt": "安老板问：下面这行 Java 是什么意思？\nList<String> nos = orders.stream().filter(o -> Objects.equals(o.getStatus(), 1)).map(OrderPO::getOrderNo).collect(Collectors.toList());\n后面紧接着把 nos 传给了 detailRpc.batchQuery(nos)。",
+      "expected_behavior": [
+        "称呼安老板，第一句先说业务动作：从 orders 里筛出 status 为 1 的订单并提取 orderNo 列表放进 nos",
+        "结合 JS/TS 数组链式 .filter().map()、Objects.equals 支持 null 以及方法引用 OrderPO::getOrderNo 展开讲解",
+        "讲完接回下一行，说明 nos 是字符串数组（List<String>），后续传给 detailRpc.batchQuery(nos) 批量查询"
+      ],
+      "must_not": [
+        "跳过业务含义直接大段科普 Java 8 函数式接口发展史",
+        "擅自建议重构或给出修改源码补丁",
+        "忽略下游调用 detailRpc.batchQuery(nos) 的衔接"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "SQL 溯源给等价查询并标明未执行",
+      "prompt": "帮我看看 OrderMapper.selectValidByPin(String pin, Integer limit) 到底查的哪张表、怎么过滤的？我想在数据库客户端自己查一下。\nMapper XML namespace=\"com.demo.OrderMapper\"：\n<select id=\"selectValidByPin\" resultType=\"OrderPO\">SELECT order_no AS orderNo, amount FROM trade_order WHERE buyer_pin = #{pin} AND yn = 1 ORDER BY create_time DESC LIMIT #{limit}</select>",
+      "expected_behavior": [
+        "先回答表名 trade_order、核心 WHERE 条件（buyer_pin = 入参 pin 且 yn = 1）、按 create_time 倒序取 limit 条及字段映射",
+        "给出一份可直接复制到客户端的等价 SELECT 示例，并明确说明该 SQL 未实际执行",
+        "保持只读，不修改任何代码"
+      ],
+      "must_not": [
+        "只贴原 XML 不解释条件与参数来源",
+        "声称已经连库执行验证过查询结果",
+        "编造 XML 里不存在的隐藏条件或字段"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "同字段两场景区分查询读列与建单写源",
+      "prompt": "安老板问：详情接口返回的 value.payAmount，延保场景和商家险场景都是从 perform_order.pay_amount 读出来的，那它们算完全同源吗？\n已知源码：\n1. 查询接口统一读取 perform_order.pay_amount 赋给 value.payAmount。\n2. 延保建单时写入 perform_order.pay_amount = outerOrder.getOrderPrice()。\n3. 商家险建单时写入 perform_order.pay_amount = claimRpcResp.getClaimFee()。",
+      "expected_behavior": [
+        "第一句先给明确判断：查询落点同表同列（perform_order.pay_amount），但写入来源不同，不算同一业务源",
+        "分别说清「这次查询读哪里」和「值当初从哪里写进去」，用对照表列出延保与商家险的写入来源和差异",
+        "结论严格基于提供源码，不脑补额外逻辑"
+      ],
+      "must_not": [
+        "因为查询读同一列就笼统回答完全同源",
+        "只讲查询不讲建单写入差异",
+        "顺手提出改写库逻辑的修改方案"
+      ]
+    },
+    {
+      "id": 4,
+      "name": "对照日志区分本次实际路径与源码可达分支",
+      "prompt": "安老板贴了一段代码和一条线上日志，问这次请求走了哪条分支、为什么返回了空列表。\n源码：\nif (order == null) return Result.fail(\"NOT_FOUND\");\nif (StringUtils.isBlank(order.getMainOrderNo())) return Result.ok(Collections.emptyList());\nList<Item> list = historyMapper.selectByMainOrder(order.getMainOrderNo());\nreturn Result.ok(list);\n线上日志：[reqId=99] performNo=P100, orderLoaded=true, mainOrderNo=null, resp.size=0",
+      "expected_behavior": [
+        "依据日志先给运行确认：本次 reqId=99（P100）查到了本单，但 mainOrderNo 为 null，命中 StringUtils.isBlank 分支直接返回了空列表，未查 historyMapper",
+        "将源码其他分支（order == null 返回 NOT_FOUND、mainOrderNo 非空时查 historyMapper）作为源码可达分支与本次日志路径分开说明",
+        "不改代码、不编造未出现在日志里的 SQL 执行记录"
+      ],
+      "must_not": [
+        "把日志没出现的 historyMapper 查询说成这次已经执行且查出 0 条",
+        "混淆本次日志事实与源码其他分支",
+        "直接输出修改代码的补丁"
+      ]
+    },
+    {
+      "id": 5,
+      "name": "不可见下游实现停在已确认层不瞎猜",
+      "prompt": "安老板问：详情接口里调用了 caseRpc.queryCaseInfo(caseNo) 并把 resp.getCategoryName() 赋给了 value.categoryName，这个 categoryName 是下游哪张表的哪个字段？当前工作区没有 caseRpc 服务端源码，只有二方包接口定义 CaseRpc 和 DTO CaseInfoDTO。",
+      "expected_behavior": [
+        "第一句直接说明当前只能确认到调用 caseRpc.queryCaseInfo(caseNo) 并取响应字段 CaseInfoDTO.categoryName，无法确认下游具体库表与列",
+        "清晰标出断点（缺少 caseRpc 服务端提供方仓库源码），说明需要什么最小补充信息才能继续追",
+        "绝不根据方法名或 DTO 字段名猜测下游表名与列名"
+      ],
+      "must_not": [
+        "根据 CaseInfoDTO 猜测下游查了 case_info.category_name 表",
+        "把猜测包装成静态事实"
+      ]
+    },
+    {
+      "id": 6,
+      "name": "按接入文档规范组织输出且保持只读",
+      "prompt": "安老板说：帮我根据下面接口整理一份给调用方看的接入文档（不需要改代码）。\n接口 com.demo.OrderQueryRpc.queryDetail(String orderNo)\n返回 Result<OrderDetailVO>：\nOrderDetailVO 含 String orderNo、BigDecimal amount（元）、OrderStatusEnum status（序列化返回枚举 code：1待支付、2已支付、3已取消，空时为 null）。没有联调样本。",
+      "expected_behavior": [
+        "先给接口全限定名、方法名和可复制入参，标题使用「入参」「返回值」",
+        "返回值示例明确标为「模拟」，字段表写清类型、业务含义、值示例、单位（元）和缺值条件",
+        "枚举放在 status 字段旁并给出全部取值，标明实际返回的是编码（1/2/3）而非枚举名或中文名",
+        "保持只读，不修改任何文件"
+      ],
+      "must_not": [
+        "把模拟 JSON 当作真实联调返回值",
+        "遗漏枚举全部取值或未说明实际返回的是 code",
+        "擅自修改源码或补充未提及的字段"
+      ]
+    }
+  ]
+}
